@@ -1,0 +1,239 @@
+{% extends 'weather_app/base.html' %}
+
+{% block title %}Quản lý thành phố — SkyWatch{% endblock %}
+{% block page_title %}🌍 Quản lý thành phố{% endblock %}
+
+{% block content %}
+<!-- Add City Panel -->
+<div class="card fade-up" style="margin-bottom:24px">
+    <div class="card-header">
+        <div class="card-title">➕ Thêm thành phố mới</div>
+    </div>
+    <div class="card-body">
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+            <input type="text" id="city-search-input" class="search-input"
+                   placeholder="🔍 Tìm kiếm thành phố... (VD: Ho Chi Minh, Hanoi, Tokyo)"
+                   style="flex:1;min-width:260px">
+            <button class="btn-sky btn-primary" onclick="searchCity()">
+                <i class="bi bi-search"></i> Tìm kiếm
+            </button>
+        </div>
+        <!-- Search Results -->
+        <div id="search-results" style="margin-top:16px;display:none">
+            <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px">Kết quả tìm kiếm:</div>
+            <div id="results-list" style="display:flex;flex-direction:column;gap:8px"></div>
+        </div>
+    </div>
+</div>
+
+<!-- City Table -->
+<div class="card fade-up delay-1">
+    <div class="card-header">
+        <div class="card-title">📋 Danh sách thành phố ({{ cities|length }})</div>
+        <div style="font-size:12px;color:var(--text-muted)">Tổng cộng {{ cities|length }} thành phố đang theo dõi</div>
+    </div>
+    <div class="card-body" style="padding:0">
+        {% if cities %}
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Thành phố</th>
+                    <th>Quốc gia</th>
+                    <th>Tọa độ</th>
+                    <th>Trạng thái</th>
+                    <th>Bản ghi</th>
+                    <th>Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for city in cities %}
+                <tr>
+                    <td>
+                        <div style="font-weight:600;color:var(--text-primary)">{{ city.name }}</div>
+                    </td>
+                    <td>
+                        <span style="background:rgba(99,179,237,0.1);color:var(--accent-blue);padding:2px 8px;border-radius:4px;font-size:12px;font-family:'DM Mono',monospace">
+                            {{ city.country_code }}
+                        </span>
+                    </td>
+                    <td style="font-family:'DM Mono',monospace;font-size:12px;color:var(--text-muted)">
+                        {{ city.lat|floatformat:4 }}°, {{ city.lon|floatformat:4 }}°
+                    </td>
+                    <td>
+                        {% if city.is_active %}
+                        <span style="display:inline-flex;align-items:center;gap:5px;color:var(--accent-green);font-size:12px">
+                            <span style="width:6px;height:6px;background:var(--accent-green);border-radius:50%;display:inline-block"></span>
+                            Hoạt động
+                        </span>
+                        {% else %}
+                        <span style="color:var(--text-muted);font-size:12px">Tạm dừng</span>
+                        {% endif %}
+                    </td>
+                    <td style="font-family:'DM Mono',monospace;font-size:13px">
+                        {{ city.weather_records.count }}
+                    </td>
+                    <td>
+                        <div style="display:flex;gap:6px">
+                            <a href="{% url 'weather_app:city_weather' city.id %}" class="btn-sky btn-ghost" style="padding:5px 10px;font-size:12px">
+                                <i class="bi bi-eye"></i>
+                            </a>
+                            <button class="btn-sky btn-ghost" style="padding:5px 10px;font-size:12px"
+                                    onclick="fetchCity({{ city.id }}, this)" title="Cập nhật dữ liệu">
+                                <i class="bi bi-arrow-clockwise"></i>
+                            </button>
+                            <a href="{% url 'weather_app:analysis' %}?city={{ city.id }}" class="btn-sky btn-ghost" style="padding:5px 10px;font-size:12px">
+                                <i class="bi bi-graph-up"></i>
+                            </a>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div style="text-align:center;padding:48px;color:var(--text-muted)">
+            <div style="font-size:40px;margin-bottom:12px">🌍</div>
+            <div>Chưa có thành phố nào. Hãy tìm kiếm và thêm thành phố bên trên.</div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Quick Add Vietnamese Cities -->
+<div class="card fade-up delay-2" style="margin-top:24px">
+    <div class="card-header">
+        <div class="card-title">🇻🇳 Thành phố Việt Nam phổ biến</div>
+    </div>
+    <div class="card-body">
+        <div style="display:flex;flex-wrap:wrap;gap:10px">
+            {% for city_preset in preset_cities %}
+            <button class="btn-sky btn-ghost" style="font-size:13px"
+                    onclick="addPresetCity('{{ city_preset.name }}', 'VN', {{ city_preset.lat }}, {{ city_preset.lon }})">
+                📍 {{ city_preset.name }}
+            </button>
+            {% empty %}
+            {% with presets="Ho Chi Minh|VN|10.8231|106.6297,Hanoi|VN|21.0245|105.8412,Da Nang|VN|16.0544|108.2022,Can Tho|VN|10.0452|105.7469,Nha Trang|VN|12.2388|109.1967,Hue|VN|16.4637|107.5909,Vung Tau|VN|10.4113|107.1362,Da Lat|VN|11.9465|108.4419" %}
+            {% for item in presets.split(",") %}
+            {% with parts=item.split("|") %}
+            <button class="btn-sky btn-ghost" style="font-size:13px"
+                    onclick="addPresetCity('{{ parts.0 }}', '{{ parts.1 }}', {{ parts.2 }}, {{ parts.3 }})">
+                📍 {{ parts.0 }}
+            </button>
+            {% endwith %}
+            {% endfor %}
+            {% endwith %}
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const PRESET_CITIES = [
+    {name:'Ho Chi Minh', country:'VN', lat:10.8231, lon:106.6297},
+    {name:'Hanoi', country:'VN', lat:21.0245, lon:105.8412},
+    {name:'Da Nang', country:'VN', lat:16.0544, lon:108.2022},
+    {name:'Can Tho', country:'VN', lat:10.0452, lon:105.7469},
+    {name:'Nha Trang', country:'VN', lat:12.2388, lon:109.1967},
+    {name:'Hue', country:'VN', lat:16.4637, lon:107.5909},
+    {name:'Vung Tau', country:'VN', lat:10.4113, lon:107.1362},
+    {name:'Da Lat', country:'VN', lat:11.9465, lon:108.4419},
+];
+
+// Render preset buttons
+const container = document.querySelector('.card:last-child .card-body');
+if (container) {
+    container.innerHTML = '<div style="display:flex;flex-wrap:wrap;gap:10px">' +
+        PRESET_CITIES.map(c =>
+            `<button class="btn-sky btn-ghost" style="font-size:13px"
+                onclick="addPresetCity('${c.name}','${c.country}',${c.lat},${c.lon})">
+                📍 ${c.name}
+            </button>`
+        ).join('') + '</div>';
+}
+
+async function searchCity() {
+    const q = document.getElementById('city-search-input').value.trim();
+    if (q.length < 2) { showToast('Nhập ít nhất 2 ký tự', 'error'); return; }
+
+    showToast('Đang tìm kiếm...', 'info');
+    try {
+        const res = await fetch(`/api/search-city/?q=${encodeURIComponent(q)}`);
+        const data = await res.json();
+        const resultsDiv = document.getElementById('search-results');
+        const listDiv = document.getElementById('results-list');
+
+        if (data.results.length === 0) {
+            listDiv.innerHTML = '<div style="color:var(--text-muted);font-size:13px">Không tìm thấy thành phố nào</div>';
+        } else {
+            listDiv.innerHTML = data.results.map(r => `
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:rgba(99,179,237,0.05);border:1px solid var(--border);border-radius:10px">
+                    <div>
+                        <span style="font-weight:600;color:var(--text-primary)">${r.name}</span>
+                        <span style="font-size:12px;color:var(--text-muted);margin-left:8px;font-family:'DM Mono',monospace">${r.country} · ${r.lat.toFixed(4)}°, ${r.lon.toFixed(4)}°</span>
+                    </div>
+                    <button class="btn-sky btn-primary" style="font-size:12px"
+                            onclick="addCity('${r.name}', '${r.country}', ${r.lat}, ${r.lon}, this)">
+                        <i class="bi bi-plus-lg"></i> Thêm
+                    </button>
+                </div>
+            `).join('');
+        }
+        resultsDiv.style.display = 'block';
+    } catch(e) {
+        showToast('Lỗi kết nối', 'error');
+    }
+}
+
+async function addCity(name, country, lat, lon, btn) {
+    btn.innerHTML = '<i class="bi bi-hourglass-split"></i>';
+    btn.disabled = true;
+    try {
+        const res = await fetch('/api/add-city/', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrf()},
+            body: JSON.stringify({name, country, lat, lon})
+        });
+        const data = await res.json();
+        if (data.status === 'created') {
+            showToast(`✅ Đã thêm ${name} và lấy dữ liệu thành công!`, 'success');
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showToast(`${name} đã tồn tại trong hệ thống`, 'info');
+        }
+    } catch(e) {
+        showToast('Lỗi khi thêm thành phố', 'error');
+        btn.innerHTML = '<i class="bi bi-plus-lg"></i> Thêm';
+        btn.disabled = false;
+    }
+}
+
+function addPresetCity(name, country, lat, lon) {
+    addCity(name, country, lat, lon, {innerHTML:'', disabled:false});
+}
+
+async function fetchCity(cityId, btn) {
+    const orig = btn.innerHTML;
+    btn.innerHTML = '<i class="bi bi-hourglass-split"></i>';
+    btn.disabled = true;
+    try {
+        const res = await fetch(`/api/fetch/${cityId}/`);
+        const data = await res.json();
+        showToast(data.status === 'ok' ? data.message : data.message, data.status === 'ok' ? 'success' : 'error');
+    } finally {
+        btn.innerHTML = orig;
+        btn.disabled = false;
+    }
+}
+
+function getCsrf() {
+    return document.cookie.split(';').find(c => c.trim().startsWith('csrftoken='))?.split('=')[1] || '';
+}
+
+// Enter key search
+document.getElementById('city-search-input').addEventListener('keypress', e => {
+    if (e.key === 'Enter') searchCity();
+});
+</script>
+{% endblock %}

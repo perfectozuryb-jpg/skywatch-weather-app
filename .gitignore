@@ -1,0 +1,18 @@
+# Ignore môi trường ảo
+venv/
+.venv/
+env/
+
+# Ignore file chứa key bảo mật
+.env
+
+# Ignore database cục bộ
+db.sqlite3
+*.sqlite3
+
+# Ignore các file rác của Python
+__pycache__/
+*.py[cod]
+# Ignore logs
+logs/
+*.log

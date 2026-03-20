@@ -1,0 +1,278 @@
+{% extends 'weather_app/base.html' %}
+
+{% block title %}Phân tích — SkyWatch{% endblock %}
+{% block page_title %}📊 Phân tích & Thống kê thời tiết{% endblock %}
+
+{% block content %}
+<!-- Filter Bar -->
+<div class="card fade-up" style="margin-bottom:24px">
+    <div class="card-body" style="padding:16px 24px">
+        <form method="get" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:8px">
+                <label style="font-size:13px;color:var(--text-muted)">🏙️ Thành phố:</label>
+                <select name="city" class="sky-select" onchange="this.form.submit()">
+                    {% for city in cities %}
+                    <option value="{{ city.id }}" {% if city == selected_city %}selected{% endif %}>
+                        {{ city.name }}, {{ city.country_code }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px">
+                <label style="font-size:13px;color:var(--text-muted)">📅 Thời gian:</label>
+                <select name="days" class="sky-select" onchange="this.form.submit()">
+                    <option value="7" {% if days == 7 %}selected{% endif %}>7 ngày qua</option>
+                    <option value="14" {% if days == 14 %}selected{% endif %}>14 ngày qua</option>
+                    <option value="30" {% if days == 30 %}selected{% endif %}>30 ngày qua</option>
+                    <option value="90" {% if days == 90 %}selected{% endif %}>90 ngày qua</option>
+                </select>
+            </div>
+            {% if selected_city %}
+            <span style="margin-left:auto;font-size:13px;color:var(--text-muted)">
+                📍 {{ selected_city.name }}, {{ selected_city.country_code }} ·
+                {{ selected_city.lat|floatformat:4 }}°, {{ selected_city.lon|floatformat:4 }}°
+            </span>
+            {% endif %}
+        </form>
+    </div>
+</div>
+
+{% if selected_city and analysis_data_json != '{}' %}
+<!-- Temperature Trend -->
+<div class="card fade-up" style="margin-bottom:24px">
+    <div class="card-header">
+        <div class="card-title">🌡️ Xu hướng nhiệt độ {{ days }} ngày qua</div>
+        <div style="font-size:12px;color:var(--text-muted)">Min / Avg / Max theo ngày</div>
+    </div>
+    <div class="card-body">
+        <canvas id="tempTrendChart" height="100"></canvas>
+    </div>
+</div>
+
+<!-- Row: Rain + Weather Distribution -->
+<div class="grid grid-2" style="margin-bottom:24px">
+    <div class="card fade-up delay-1">
+        <div class="card-header">
+            <div class="card-title">🌧️ Lượng mưa theo ngày (mm)</div>
+        </div>
+        <div class="card-body">
+            <canvas id="rainChart" height="200"></canvas>
+        </div>
+    </div>
+    <div class="card fade-up delay-2">
+        <div class="card-header">
+            <div class="card-title">🌤️ Phân phối loại thời tiết</div>
+        </div>
+        <div class="card-body" style="display:flex;align-items:center;justify-content:center">
+            <canvas id="weatherDistChart" height="200" style="max-width:280px"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- Hourly Temperature 48h -->
+<div class="card fade-up delay-3" style="margin-bottom:24px">
+    <div class="card-header">
+        <div class="card-title">⏱️ Nhiệt độ & Độ ẩm 48 giờ gần đây</div>
+    </div>
+    <div class="card-body">
+        <canvas id="hourlyChart" height="90"></canvas>
+    </div>
+</div>
+
+<!-- Stats Summary -->
+<div class="card fade-up">
+    <div class="card-header">
+        <div class="card-title">📋 Tóm tắt thống kê {{ days }} ngày</div>
+    </div>
+    <div class="card-body">
+        <div class="grid grid-4">
+            <div id="stat-temp-max" style="text-align:center;padding:16px">
+                <div style="font-size:32px;font-weight:700;color:var(--accent-coral)" id="val-max">—</div>
+                <div style="font-size:12px;color:var(--text-muted);margin-top:4px">🔺 Nhiệt độ cao nhất</div>
+            </div>
+            <div style="text-align:center;padding:16px">
+                <div style="font-size:32px;font-weight:700;color:var(--accent-blue)" id="val-min">—</div>
+                <div style="font-size:12px;color:var(--text-muted);margin-top:4px">🔻 Nhiệt độ thấp nhất</div>
+            </div>
+            <div style="text-align:center;padding:16px">
+                <div style="font-size:32px;font-weight:700;color:var(--accent-cyan)" id="val-avg">—</div>
+                <div style="font-size:12px;color:var(--text-muted);margin-top:4px">📊 Nhiệt độ trung bình</div>
+            </div>
+            <div style="text-align:center;padding:16px">
+                <div style="font-size:32px;font-weight:700;color:var(--accent-green)" id="val-rain">—</div>
+                <div style="font-size:12px;color:var(--text-muted);margin-top:4px">💧 Tổng lượng mưa (mm)</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% else %}
+<div class="card" style="text-align:center;padding:60px">
+    <div style="font-size:52px;margin-bottom:16px">📊</div>
+    <div style="font-size:18px;font-weight:700;margin-bottom:8px">Chưa có dữ liệu phân tích</div>
+    <div style="color:var(--text-muted)">Thêm thành phố và lấy dữ liệu để bắt đầu phân tích</div>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const data = {{ analysis_data_json|safe }};
+
+if (data && data.temp_chart && data.temp_chart.labels.length > 0) {
+    // Temperature Trend
+    const tCtx = document.getElementById('tempTrendChart').getContext('2d');
+    new Chart(tCtx, {
+        type: 'line',
+        data: {
+            labels: data.temp_chart.labels,
+            datasets: [
+                {
+                    label: 'Cao nhất',
+                    data: data.temp_chart.max,
+                    borderColor: '#fc8181',
+                    backgroundColor: 'rgba(252,129,129,0.05)',
+                    borderWidth: 2, tension: 0.4, fill: false, pointRadius: 3,
+                },
+                {
+                    label: 'Trung bình',
+                    data: data.temp_chart.avg,
+                    borderColor: '#63b3ed',
+                    backgroundColor: 'rgba(99,179,237,0.1)',
+                    borderWidth: 2.5, tension: 0.4, fill: true, pointRadius: 4,
+                    pointBackgroundColor: '#63b3ed',
+                },
+                {
+                    label: 'Thấp nhất',
+                    data: data.temp_chart.min,
+                    borderColor: '#76e4f7',
+                    backgroundColor: 'transparent',
+                    borderWidth: 2, tension: 0.4, fill: false, pointRadius: 3,
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { labels: { boxWidth: 12, font: { size: 11 } } } },
+            scales: {
+                x: { grid: { color: 'rgba(99,179,237,0.06)' } },
+                y: { grid: { color: 'rgba(99,179,237,0.06)' }, ticks: { callback: v => v + '°C' } }
+            }
+        }
+    });
+
+    // Stats summary
+    const maxT = Math.max(...data.temp_chart.max.filter(v => v));
+    const minT = Math.min(...data.temp_chart.min.filter(v => v));
+    const avgT = (data.temp_chart.avg.filter(v=>v).reduce((a,b)=>a+b,0) / data.temp_chart.avg.filter(v=>v).length).toFixed(1);
+    document.getElementById('val-max').textContent = maxT.toFixed(1) + '°C';
+    document.getElementById('val-min').textContent = minT.toFixed(1) + '°C';
+    document.getElementById('val-avg').textContent = avgT + '°C';
+}
+
+if (data && data.rain_chart && data.rain_chart.labels.length > 0) {
+    // Rain Chart
+    const rCtx = document.getElementById('rainChart').getContext('2d');
+    new Chart(rCtx, {
+        type: 'bar',
+        data: {
+            labels: data.rain_chart.labels,
+            datasets: [{
+                label: 'Lượng mưa (mm)',
+                data: data.rain_chart.values,
+                backgroundColor: 'rgba(99,179,237,0.4)',
+                borderColor: '#63b3ed',
+                borderWidth: 1,
+                borderRadius: 4,
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: { grid: { color: 'rgba(99,179,237,0.06)' } },
+                y: { grid: { color: 'rgba(99,179,237,0.06)' }, ticks: { callback: v => v + 'mm' } }
+            }
+        }
+    });
+
+    const totalRain = data.rain_chart.values.reduce((a,b) => a+b, 0);
+    document.getElementById('val-rain').textContent = totalRain.toFixed(1);
+}
+
+if (data && data.weather_dist && data.weather_dist.labels.length > 0) {
+    // Weather Distribution Pie
+    const wCtx = document.getElementById('weatherDistChart').getContext('2d');
+    const colors = ['#63b3ed','#76e4f7','#68d391','#f6c90e','#fc8181','#38b2ac','#b794f4'];
+    new Chart(wCtx, {
+        type: 'doughnut',
+        data: {
+            labels: data.weather_dist.labels,
+            datasets: [{
+                data: data.weather_dist.values,
+                backgroundColor: colors.slice(0, data.weather_dist.labels.length),
+                borderColor: '#0c1526',
+                borderWidth: 3,
+            }]
+        },
+        options: {
+            responsive: true,
+            cutout: '65%',
+            plugins: {
+                legend: { position: 'bottom', labels: { boxWidth: 12, padding: 12, font: { size: 11 } } }
+            }
+        }
+    });
+}
+
+if (data && data.hourly_chart && data.hourly_chart.labels.length > 0) {
+    // Hourly Chart
+    const hCtx = document.getElementById('hourlyChart').getContext('2d');
+    new Chart(hCtx, {
+        type: 'line',
+        data: {
+            labels: data.hourly_chart.labels,
+            datasets: [
+                {
+                    label: 'Nhiệt độ (°C)',
+                    data: data.hourly_chart.temps,
+                    borderColor: '#fc8181',
+                    backgroundColor: 'rgba(252,129,129,0.08)',
+                    borderWidth: 2, tension: 0.4, fill: true, pointRadius: 2,
+                    yAxisID: 'y1',
+                },
+                {
+                    label: 'Độ ẩm (%)',
+                    data: data.hourly_chart.humidity,
+                    borderColor: '#63b3ed',
+                    backgroundColor: 'transparent',
+                    borderWidth: 1.5, tension: 0.4, fill: false, pointRadius: 2,
+                    borderDash: [4, 4],
+                    yAxisID: 'y2',
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { labels: { boxWidth: 12, font: { size: 11 } } } },
+            scales: {
+                x: { grid: { color: 'rgba(99,179,237,0.06)' }, ticks: { maxTicksLimit: 12, maxRotation: 30 } },
+                y1: {
+                    type: 'linear', position: 'left',
+                    grid: { color: 'rgba(99,179,237,0.06)' },
+                    ticks: { callback: v => v + '°C' }
+                },
+                y2: {
+                    type: 'linear', position: 'right',
+                    grid: { drawOnChartArea: false },
+                    ticks: { callback: v => v + '%' }
+                }
+            }
+        }
+    });
+}
+</script>
+{% endblock %}

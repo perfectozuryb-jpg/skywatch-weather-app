@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}SkyWatch — Hệ Thống Dự Báo Thời Tiết{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=DM+Mono:ital,wght@0,300;0,400;1,400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --bg-void: #040810;
+            --bg-deep: #070d1a;
+            --bg-layer: #0c1526;
+            --bg-card: #0f1e35;
+            --bg-hover: #152540;
+            --border: rgba(99, 179, 237, 0.12);
+            --border-glow: rgba(99, 179, 237, 0.35);
+            --text-primary: #e8f4fd;
+            --text-secondary: #8bb8d4;
+            --text-muted: #4a6f8a;
+            --accent-blue: #63b3ed;
+            --accent-cyan: #76e4f7;
+            --accent-teal: #38b2ac;
+            --accent-gold: #f6c90e;
+            --accent-coral: #fc8181;
+            --accent-green: #68d391;
+            --glow-blue: 0 0 30px rgba(99, 179, 237, 0.2);
+            --glow-cyan: 0 0 20px rgba(118, 228, 247, 0.15);
+            --radius: 16px;
+            --radius-sm: 10px;
+        }
+
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        html { scroll-behavior: smooth; }
+
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background-color: var(--bg-void);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* ── Atmospheric Background ── */
+        body::before {
+            content: '';
+            position: fixed; inset: 0; z-index: 0;
+            background:
+                radial-gradient(ellipse 80% 50% at 20% 0%, rgba(56, 178, 172, 0.06) 0%, transparent 60%),
+                radial-gradient(ellipse 60% 40% at 80% 100%, rgba(99, 179, 237, 0.05) 0%, transparent 60%),
+                radial-gradient(ellipse 100% 80% at 50% 50%, rgba(7, 13, 26, 1) 40%, transparent 100%);
+            pointer-events: none;
+        }
+
+        /* ── Stars ── */
+        body::after {
+            content: '';
+            position: fixed; inset: 0; z-index: 0;
+            background-image:
+                radial-gradient(1px 1px at 10% 15%, rgba(255,255,255,0.4) 0%, transparent 100%),
+                radial-gradient(1px 1px at 30% 8%, rgba(255,255,255,0.3) 0%, transparent 100%),
+                radial-gradient(1px 1px at 55% 22%, rgba(255,255,255,0.25) 0%, transparent 100%),
+                radial-gradient(1px 1px at 75% 5%, rgba(255,255,255,0.35) 0%, transparent 100%),
+                radial-gradient(1px 1px at 90% 18%, rgba(255,255,255,0.2) 0%, transparent 100%),
+                radial-gradient(1px 1px at 15% 40%, rgba(255,255,255,0.15) 0%, transparent 100%),
+                radial-gradient(1px 1px at 48% 3%, rgba(255,255,255,0.3) 0%, transparent 100%);
+            pointer-events: none;
+        }
+
+        /* ── Layout ── */
+        .app-wrapper { position: relative; z-index: 1; display: flex; min-height: 100vh; }
+
+        /* ── Sidebar ── */
+        .sidebar {
+            width: 240px;
+            min-height: 100vh;
+            background: rgba(12, 21, 38, 0.95);
+            border-right: 1px solid var(--border);
+            backdrop-filter: blur(20px);
+            display: flex;
+            flex-direction: column;
+            position: fixed;
+            top: 0; left: 0;
+            z-index: 100;
+            transition: transform 0.3s ease;
+        }
+
+        .sidebar-logo {
+            padding: 28px 24px 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .logo-mark {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-decoration: none;
+        }
+
+        .logo-icon {
+            width: 38px; height: 38px;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            box-shadow: 0 0 20px rgba(118, 228, 247, 0.3);
+        }
+
+        .logo-text {
+            font-size: 18px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            color: var(--text-primary);
+        }
+
+        .logo-text span { color: var(--accent-cyan); }
+
+        .sidebar-nav { flex: 1; padding: 16px 12px; overflow-y: auto; }
+
+        .nav-section-label {
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            padding: 12px 12px 6px;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
+            border-radius: var(--radius-sm);
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.2s;
+            margin-bottom: 2px;
+        }
+
+        .nav-item:hover, .nav-item.active {
+            background: rgba(99, 179, 237, 0.1);
+            color: var(--accent-cyan);
+        }
+
+        .nav-item.active { border-left: 2px solid var(--accent-cyan); }
+
+        .nav-item i { font-size: 16px; width: 20px; text-align: center; }
+
+        .sidebar-footer {
+            padding: 16px;
+            border-top: 1px solid var(--border);
+        }
+
+        .api-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .status-dot {
+            width: 7px; height: 7px;
+            border-radius: 50%;
+            background: var(--accent-green);
+            box-shadow: 0 0 6px var(--accent-green);
+            animation: pulse-dot 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        /* ── Main Content ── */
+        .main-content {
+            flex: 1;
+            margin-left: 240px;
+            min-height: 100vh;
+        }
+
+        /* ── Top Bar ── */
+        .topbar {
+            background: rgba(7, 13, 26, 0.8);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--border);
+            padding: 0 32px;
+            height: 64px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0; z-index: 50;
+        }
+
+        .topbar-title {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .topbar-actions { display: flex; align-items: center; gap: 12px; }
+
+        /* ── Page Content ── */
+        .page-content { padding: 32px; }
+
+        /* ── Cards ── */
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            overflow: hidden;
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+
+        .card:hover {
+            border-color: var(--border-glow);
+            box-shadow: var(--glow-blue);
+        }
+
+        .card-header {
+            padding: 20px 24px 16px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .card-title {
+            font-size: 13px;
+            font-weight: 600;
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+            color: var(--text-muted);
+        }
+
+        .card-body { padding: 24px; }
+
+        /* ── Weather Icon Boxes ── */
+        .weather-icon-box {
+            width: 52px; height: 52px;
+            background: linear-gradient(135deg, rgba(99,179,237,0.15), rgba(118,228,247,0.08));
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 24px;
+        }
+
+        /* ── Stats ── */
+        .stat-value {
+            font-size: 32px;
+            font-weight: 700;
+            letter-spacing: -1px;
+            line-height: 1;
+            color: var(--text-primary);
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: 4px;
+            font-family: 'DM Mono', monospace;
+        }
+
+        /* ── Buttons ── */
+        .btn-sky {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 16px;
+            border-radius: var(--radius-sm);
+            font-size: 13px;
+            font-weight: 600;
+            font-family: 'Space Grotesk', sans-serif;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: none;
+            text-decoration: none;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-teal));
+            color: var(--bg-void);
+            box-shadow: 0 4px 15px rgba(99, 179, 237, 0.3);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 20px rgba(99, 179, 237, 0.5);
+            color: var(--bg-void);
+        }
+
+        .btn-ghost {
+            background: rgba(99, 179, 237, 0.08);
+            color: var(--accent-blue);
+            border: 1px solid var(--border);
+        }
+
+        .btn-ghost:hover {
+            background: rgba(99, 179, 237, 0.15);
+            border-color: var(--accent-blue);
+            color: var(--accent-cyan);
+        }
+
+        /* ── Badges ── */
+        .badge-weather {
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 600;
+            font-family: 'DM Mono', monospace;
+        }
+
+        .badge-clear { background: rgba(246, 201, 14, 0.15); color: var(--accent-gold); }
+        .badge-rain { background: rgba(99, 179, 237, 0.15); color: var(--accent-blue); }
+        .badge-clouds { background: rgba(74, 111, 138, 0.2); color: var(--text-secondary); }
+        .badge-storm { background: rgba(252, 129, 129, 0.15); color: var(--accent-coral); }
+        .badge-mist { background: rgba(104, 211, 145, 0.1); color: var(--accent-green); }
+
+        /* ── Alert Severity ── */
+        .alert-badge {
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .sev-low { background: rgba(104,211,145,0.2); color: var(--accent-green); }
+        .sev-medium { background: rgba(246,201,14,0.2); color: var(--accent-gold); }
+        .sev-high { background: rgba(252,129,129,0.2); color: var(--accent-coral); }
+        .sev-extreme { background: rgba(252,129,129,0.4); color: #ff4444; }
+
+        /* ── Grid ── */
+        .grid { display: grid; gap: 20px; }
+        .grid-2 { grid-template-columns: repeat(2, 1fr); }
+        .grid-3 { grid-template-columns: repeat(3, 1fr); }
+        .grid-4 { grid-template-columns: repeat(4, 1fr); }
+
+        /* ── Data Table ── */
+        .data-table { width: 100%; border-collapse: collapse; }
+        .data-table th {
+            padding: 10px 16px;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            border-bottom: 1px solid var(--border);
+            text-align: left;
+        }
+        .data-table td {
+            padding: 12px 16px;
+            font-size: 14px;
+            color: var(--text-secondary);
+            border-bottom: 1px solid rgba(99,179,237,0.05);
+        }
+        .data-table tr:last-child td { border-bottom: none; }
+        .data-table tr:hover td { background: rgba(99,179,237,0.04); }
+
+        /* ── Metric Row ── */
+        .metric-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 0;
+            border-bottom: 1px solid var(--border);
+        }
+        .metric-row:last-child { border-bottom: none; }
+        .metric-name {
+            font-size: 13px;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .metric-val {
+            font-family: 'DM Mono', monospace;
+            font-size: 14px;
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        /* ── Search Input ── */
+        .search-input {
+            background: rgba(15, 30, 53, 0.8);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            color: var(--text-primary);
+            font-size: 14px;
+            padding: 10px 16px;
+            font-family: 'Space Grotesk', sans-serif;
+            width: 100%;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .search-input:focus { border-color: var(--accent-blue); }
+        .search-input::placeholder { color: var(--text-muted); }
+
+        /* ── Select ── */
+        .sky-select {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            color: var(--text-primary);
+            font-size: 13px;
+            padding: 8px 12px;
+            font-family: 'Space Grotesk', sans-serif;
+            outline: none;
+            cursor: pointer;
+        }
+
+        /* ── Toast ── */
+        .toast-container {
+            position: fixed;
+            bottom: 24px; right: 24px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .toast {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 12px 20px;
+            font-size: 13px;
+            color: var(--text-primary);
+            box-shadow: var(--glow-blue);
+            animation: toast-in 0.3s ease;
+        }
+
+        @keyframes toast-in {
+            from { opacity: 0; transform: translateX(20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        /* ── Progress Bar ── */
+        .progress-bar {
+            height: 4px;
+            background: rgba(99,179,237,0.1);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--accent-blue), var(--accent-cyan));
+            border-radius: 2px;
+            transition: width 1s ease;
+        }
+
+        /* ── Scrollbar ── */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: var(--bg-deep); }
+        ::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--accent-blue); }
+
+        /* ── Animations ── */
+        @keyframes fade-up {
+            from { opacity: 0; transform: translateY(16px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .fade-up { animation: fade-up 0.5s ease forwards; }
+        .delay-1 { animation-delay: 0.1s; opacity: 0; }
+        .delay-2 { animation-delay: 0.2s; opacity: 0; }
+        .delay-3 { animation-delay: 0.3s; opacity: 0; }
+
+        /* ── Responsive ── */
+        @media (max-width: 1024px) {
+            .grid-4 { grid-template-columns: repeat(2, 1fr); }
+            .grid-3 { grid-template-columns: repeat(2, 1fr); }
+        }
+
+        @media (max-width: 768px) {
+            .sidebar { transform: translateX(-100%); }
+            .sidebar.open { transform: translateX(0); }
+            .main-content { margin-left: 0; }
+            .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+            .page-content { padding: 20px 16px; }
+        }
+    </style>
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+<div class="app-wrapper">
+    <!-- Sidebar -->
+    <nav class="sidebar" id="sidebar">
+        <div class="sidebar-logo">
+            <a href="{% url 'weather_app:dashboard' %}" class="logo-mark">
+                <div class="logo-icon">🌤️</div>
+                <div class="logo-text">Sky<span>Watch</span></div>
+            </a>
+        </div>
+
+        <div class="sidebar-nav">
+            <div class="nav-section-label">Theo dõi</div>
+            <a href="{% url 'weather_app:dashboard' %}" class="nav-item {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
+                <i class="bi bi-grid-1x2-fill"></i> Dashboard
+            </a>
+            <a href="{% url 'weather_app:city_list' %}" class="nav-item {% if request.resolver_match.url_name == 'city_list' %}active{% endif %}">
+                <i class="bi bi-geo-alt-fill"></i> Quản lý thành phố
+            </a>
+
+            <div class="nav-section-label" style="margin-top:12px">Phân tích</div>
+            <a href="{% url 'weather_app:analysis' %}" class="nav-item {% if request.resolver_match.url_name == 'analysis' %}active{% endif %}">
+                <i class="bi bi-graph-up-arrow"></i> Phân tích dữ liệu
+            </a>
+
+            <div class="nav-section-label" style="margin-top:12px">Hệ thống</div>
+            <a href="/admin/" class="nav-item" target="_blank">
+                <i class="bi bi-shield-lock"></i> Admin Panel
+            </a>
+            <a href="{% url 'weather_app:api_refresh_all' %}" class="nav-item" id="refresh-all-btn">
+                <i class="bi bi-arrow-clockwise"></i> Cập nhật tất cả
+            </a>
+        </div>
+
+        <div class="sidebar-footer">
+            <div class="api-status">
+                <div class="status-dot"></div>
+                <span>OpenWeatherMap API</span>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="main-content">
+        <header class="topbar">
+            <div style="display:flex;align-items:center;gap:16px">
+                <button onclick="document.getElementById('sidebar').classList.toggle('open')"
+                        style="display:none;background:none;border:none;color:var(--text-primary);font-size:20px;cursor:pointer"
+                        id="menu-toggle">
+                    <i class="bi bi-list"></i>
+                </button>
+                <div class="topbar-title">{% block page_title %}Dashboard{% endblock %}</div>
+            </div>
+            <div class="topbar-actions">
+                <span style="font-family:'DM Mono',monospace;font-size:12px;color:var(--text-muted)" id="live-time"></span>
+                <a href="{% url 'weather_app:city_list' %}" class="btn-sky btn-ghost">
+                    <i class="bi bi-plus-lg"></i> Thêm thành phố
+                </a>
+            </div>
+        </header>
+
+        <main class="page-content">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+
+<!-- Toast Container -->
+<div class="toast-container" id="toast-container"></div>
+
+<script>
+// Live clock
+function updateClock() {
+    const now = new Date();
+    document.getElementById('live-time').textContent =
+        now.toLocaleTimeString('vi-VN', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// Toast notification
+function showToast(msg, type='info') {
+    const t = document.createElement('div');
+    t.className = 'toast';
+    t.style.borderColor = type === 'success' ? 'var(--accent-green)' :
+                          type === 'error' ? 'var(--accent-coral)' : 'var(--border)';
+    t.innerHTML = `<i class="bi bi-${type==='success'?'check-circle-fill':type==='error'?'x-circle-fill':'info-circle-fill'}" style="color:var(--accent-${type==='success'?'green':type==='error'?'coral':'blue'})"></i> ${msg}`;
+    document.getElementById('toast-container').appendChild(t);
+    setTimeout(() => t.remove(), 4000);
+}
+
+// Refresh all button
+document.getElementById('refresh-all-btn').addEventListener('click', async (e) => {
+    e.preventDefault();
+    showToast('Đang cập nhật dữ liệu toàn bộ thành phố...', 'info');
+    try {
+        const res = await fetch('{% url "weather_app:api_refresh_all" %}');
+        const data = await res.json();
+        showToast(`Cập nhật thành công ${data.results.success} thành phố`, 'success');
+        setTimeout(() => location.reload(), 1500);
+    } catch(err) {
+        showToast('Lỗi kết nối API', 'error');
+    }
+});
+
+// Weather icon helper
+function getWeatherIcon(main) {
+    const icons = {
+        'Clear': '☀️', 'Clouds': '☁️', 'Rain': '🌧️', 'Drizzle': '🌦️',
+        'Thunderstorm': '⛈️', 'Snow': '❄️', 'Mist': '🌫️', 'Haze': '🌫️', 'Fog': '🌫️'
+    };
+    return icons[main] || '🌡️';
+}
+
+// Chart.js defaults
+Chart.defaults.color = 'rgba(139, 184, 212, 0.7)';
+Chart.defaults.borderColor = 'rgba(99, 179, 237, 0.1)';
+Chart.defaults.font.family = "'DM Mono', monospace";
+Chart.defaults.font.size = 11;
+</script>
+
+{% block extra_scripts %}{% endblock %}
+</body>
+</html>

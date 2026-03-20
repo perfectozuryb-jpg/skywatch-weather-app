@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SkyWatch — Dự Báo Thời Tiết</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#04080f;--surface:#0b1322;--card:#0f1b2d;--card2:#132134;
+  --b0:rgba(96,200,230,.06);--b1:rgba(96,200,230,.14);--b2:rgba(96,200,230,.32);
+  --t0:#edf6fc;--t1:#90bcd4;--t2:#4a7189;--t3:#1e3545;
+  --ice:#60c8e6;--mint:#2de0a5;--amber:#ffbe47;--coral:#ff6b6b;--violet:#b89fff;
+  --r:18px;--rs:10px
+}
+html{scroll-behavior:smooth}
+body{font-family:'Outfit',sans-serif;background:var(--bg);color:var(--t0);min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(ellipse 100% 60% at 50% -10%,rgba(96,200,230,.07) 0%,transparent 65%),
+             radial-gradient(ellipse 60% 40% at 10% 80%,rgba(45,224,165,.04) 0%,transparent 60%)}
+#canvas-stars{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.5}
+.wrap{position:relative;z-index:1;max-width:900px;margin:0 auto;padding:0 20px 80px}
+
+/* Header */
+.header{display:flex;align-items:center;justify-content:space-between;padding:28px 0 0}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none}
+.logo-gem{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--ice),var(--mint));display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 0 18px rgba(96,200,230,.3)}
+.logo-name{font-size:16px;font-weight:800;letter-spacing:-.3px;color:var(--t0)}
+.logo-name em{font-style:normal;color:var(--ice)}
+.header-right{display:flex;align-items:center;gap:12px}
+.clock{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--t2)}
+.db-status{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--t2)}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--mint);box-shadow:0 0 6px var(--mint);animation:blink 2s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.dot.loading{background:var(--amber);box-shadow:0 0 6px var(--amber);animation:spin .8s linear infinite}
+.dot.error{background:var(--coral);box-shadow:0 0 6px var(--coral);animation:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Hero */
+.hero{text-align:center;padding:52px 0 36px}
+.hero-label{font-size:12px;font-weight:500;letter-spacing:2px;text-transform:uppercase;color:var(--t2);margin-bottom:14px;font-family:'JetBrains Mono',monospace}
+.hero-title{font-size:clamp(26px,5vw,46px);font-weight:800;letter-spacing:-1.5px;line-height:1.1;margin-bottom:6px}
+.hero-title span{background:linear-gradient(135deg,var(--ice),var(--mint));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.hero-sub{font-size:14.5px;color:var(--t2);margin-bottom:36px}
+.city-counter{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:20px;background:rgba(96,200,230,.06);border:1px solid var(--b1);font-size:11.5px;color:var(--t2);font-family:'JetBrains Mono',monospace;margin-bottom:28px}
+.city-counter strong{color:var(--ice)}
+
+/* Search */
+.search-wrap{position:relative;max-width:580px;margin:0 auto}
+.search-box{position:relative;display:flex;align-items:center;background:var(--card);border:1.5px solid var(--b1);border-radius:16px;box-shadow:0 8px 40px rgba(0,0,0,.3);transition:border-color .2s,box-shadow .2s}
+.search-box:focus-within{border-color:var(--b2);box-shadow:0 8px 40px rgba(0,0,0,.3),0 0 0 3px rgba(96,200,230,.07)}
+.search-icon{padding:0 12px 0 18px;font-size:17px;color:var(--t2);flex-shrink:0;transition:color .2s}
+.search-box:focus-within .search-icon{color:var(--ice)}
+.search-input{flex:1;background:none;border:none;outline:none;font-size:15.5px;font-weight:500;color:var(--t0);font-family:'Outfit',sans-serif;padding:15px 0}
+.search-input::placeholder{color:var(--t2)}
+.search-clear{width:30px;height:30px;border-radius:8px;margin-right:6px;background:rgba(255,255,255,.05);border:none;cursor:pointer;color:var(--t2);font-size:13px;display:none;align-items:center;justify-content:center;transition:all .15s;flex-shrink:0}
+.search-clear:hover{background:rgba(255,255,255,.1);color:var(--t0)}
+.search-clear.show{display:flex}
+
+/* Dropdown */
+.dropdown{position:absolute;top:calc(100% + 8px);left:0;right:0;z-index:300;background:var(--card);border:1px solid var(--b1);border-radius:14px;box-shadow:0 16px 48px rgba(0,0,0,.45);overflow:hidden;display:none;max-height:340px;overflow-y:auto}
+.dropdown.open{display:block}
+.dropdown::-webkit-scrollbar{width:4px}
+.dropdown::-webkit-scrollbar-track{background:var(--surface)}
+.dropdown::-webkit-scrollbar-thumb{background:var(--t3);border-radius:2px}
+
+.drop-item{display:flex;align-items:center;gap:12px;padding:11px 16px;cursor:pointer;transition:background .12s;border-bottom:1px solid var(--b0)}
+.drop-item:last-child{border-bottom:none}
+.drop-item:hover,.drop-item.focused{background:rgba(96,200,230,.07)}
+.drop-pin{width:28px;height:28px;border-radius:7px;background:rgba(96,200,230,.09);border:1px solid var(--b1);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--ice);flex-shrink:0}
+.drop-main{flex:1;min-width:0}
+.drop-name{font-size:14px;font-weight:600;color:var(--t0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drop-name mark{background:none;color:var(--ice);font-weight:700}
+.drop-meta{font-size:11px;color:var(--t2);font-family:'JetBrains Mono',monospace;margin-top:1px}
+.drop-country{padding:2px 8px;border-radius:5px;background:rgba(96,200,230,.1);color:var(--ice);font-size:10.5px;font-weight:700;font-family:'JetBrains Mono',monospace;flex-shrink:0}
+
+/* States trong dropdown */
+.drop-msg{padding:16px 18px;display:flex;align-items:center;gap:10px;color:var(--t2);font-size:13.5px}
+.drop-spin{width:15px;height:15px;border:1.5px solid var(--b1);border-top-color:var(--ice);border-radius:50%;animation:spin .7s linear infinite;flex-shrink:0}
+.drop-notfound{padding:22px 18px;text-align:center}
+.nf-icon{font-size:30px;margin-bottom:8px}
+.nf-title{font-size:14px;font-weight:600;color:var(--t1);margin-bottom:4px}
+.nf-sub{font-size:12px;color:var(--t2)}
+
+/* Recent */
+.recent-wrap{margin-top:24px}
+.recent-title{font-size:11px;color:var(--t3);font-family:'JetBrains Mono',monospace;letter-spacing:1px;text-transform:uppercase;margin-bottom:10px}
+.recent-chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.chip{display:flex;align-items:center;gap:6px;padding:6px 12px 6px 10px;border-radius:20px;background:var(--card);border:1px solid var(--b0);font-size:13px;font-weight:500;color:var(--t1);cursor:pointer;transition:all .15s}
+.chip:hover{border-color:var(--b1);color:var(--t0);background:var(--card2)}
+.chip-del{width:15px;height:15px;border-radius:50%;background:none;border:none;cursor:pointer;color:var(--t3);font-size:10px;display:flex;align-items:center;justify-content:center;transition:all .15s;padding:0;margin-left:1px}
+.chip-del:hover{color:var(--coral)}
+
+/* States chính */
+.state-welcome{padding:60px 0;text-align:center;color:var(--t2)}
+.state-welcome .big-icon{font-size:52px;margin-bottom:14px;opacity:.35}
+.state-loading{padding:60px 0;text-align:center}
+.big-spin{width:44px;height:44px;border:3px solid var(--b1);border-top-color:var(--ice);border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 14px}
+.state-loading p{font-size:14px;color:var(--t2)}
+.state-error{padding:44px;text-align:center;background:var(--card);border:1px solid rgba(255,107,107,.15);border-radius:var(--r)}
+.state-error .err-icon{font-size:40px;margin-bottom:10px}
+.state-error .err-title{font-size:17px;font-weight:700;margin-bottom:6px}
+.state-error .err-sub{font-size:13.5px;color:var(--t2)}
+
+/* Result */
+.result{animation:fadeUp .4s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+
+/* Now card */
+.now-card{background:var(--card);border:1px solid var(--b1);border-radius:var(--r);padding:30px;margin-bottom:16px;position:relative;overflow:hidden}
+.now-card::after{content:'';position:absolute;top:-50px;right:-50px;width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,rgba(96,200,230,.05) 0%,transparent 70%);pointer-events:none}
+.now-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:20px;gap:12px}
+.now-city{font-size:24px;font-weight:800;letter-spacing:-.4px;color:var(--t0);line-height:1.1}
+.now-country{font-size:12px;color:var(--t2);margin-top:3px;font-family:'JetBrains Mono',monospace}
+.now-updated{font-size:10.5px;color:var(--t3);margin-top:4px;font-family:'JetBrains Mono',monospace}
+.now-emoji{font-size:68px;line-height:1;filter:drop-shadow(0 0 14px rgba(96,200,230,.2));flex-shrink:0}
+.now-temp-row{display:flex;align-items:flex-end;gap:14px;margin-bottom:6px}
+.now-temp{font-size:76px;font-weight:800;letter-spacing:-5px;line-height:.9;color:var(--t0)}
+.now-unit{font-size:26px;font-weight:300;color:var(--t1);margin-bottom:8px}
+.now-range{display:flex;gap:10px;font-size:13.5px;margin-top:4px}
+.now-desc{font-size:17px;font-weight:600;color:var(--t1);margin-top:4px;text-transform:capitalize}
+.now-feel{font-size:12.5px;color:var(--t2);margin-top:2px;font-family:'JetBrains Mono',monospace}
+.badge{padding:3px 9px;border-radius:20px;font-size:11px;font-weight:700}
+.b-clear{background:rgba(255,190,71,.12);color:var(--amber)}
+.b-rain{background:rgba(96,200,230,.12);color:var(--ice)}
+.b-cloud{background:rgba(74,113,137,.15);color:var(--t1)}
+.b-storm{background:rgba(255,107,107,.12);color:var(--coral)}
+.b-snow{background:rgba(185,159,255,.12);color:var(--violet)}
+.b-mist{background:rgba(45,224,165,.10);color:var(--mint)}
+
+/* Metrics */
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:22px}
+.metric{background:rgba(96,200,230,.04);border:1px solid var(--b0);border-radius:12px;padding:13px 14px;transition:border-color .18s}
+.metric:hover{border-color:var(--b1)}
+.metric-icon{font-size:17px;margin-bottom:5px}
+.metric-val{font-size:20px;font-weight:700;letter-spacing:-.4px;color:var(--t0)}
+.metric-unit{font-size:11px;color:var(--t2);font-weight:400}
+.metric-lbl{font-size:10px;color:var(--t2);letter-spacing:.7px;text-transform:uppercase;margin-top:2px;font-family:'JetBrains Mono',monospace}
+.metric-bar{height:2px;border-radius:1px;background:rgba(96,200,230,.08);margin-top:7px}
+.metric-fill{height:100%;border-radius:1px;background:linear-gradient(90deg,var(--ice),var(--mint));transition:width 1.2s ease}
+
+/* Sun row */
+.sun-row{display:flex;margin-top:16px;padding-top:14px;border-top:1px solid var(--b0)}
+.sun-item{flex:1;display:flex;align-items:center;gap:10px}
+.sun-item+.sun-item{border-left:1px solid var(--b0);padding-left:20px}
+.sun-time{font-size:19px;font-weight:700;font-family:'JetBrains Mono',monospace}
+.sun-lbl{font-size:10.5px;color:var(--t2);letter-spacing:.5px;text-transform:uppercase}
+
+/* Forecast */
+.section-title{font-size:11.5px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;color:var(--t2);margin-bottom:12px;font-family:'JetBrains Mono',monospace}
+.chart-card{background:var(--card);border:1px solid var(--b0);border-radius:var(--r);padding:20px;margin-bottom:14px}
+.fc-scroll{display:flex;gap:9px;overflow-x:auto;padding-bottom:5px}
+.fc-scroll::-webkit-scrollbar{height:3px}
+.fc-scroll::-webkit-scrollbar-thumb{background:var(--t3);border-radius:2px}
+.fc-card{min-width:92px;flex-shrink:0;background:rgba(96,200,230,.04);border:1px solid var(--b0);border-radius:11px;padding:13px 10px;text-align:center;transition:all .18s;cursor:default}
+.fc-card:hover{border-color:var(--b1);background:var(--card2)}
+.fc-card.today{border-color:var(--b2);background:rgba(96,200,230,.07)}
+.fc-date{font-size:10px;color:var(--t2);font-family:'JetBrains Mono',monospace;margin-bottom:7px}
+.fc-emoji{font-size:20px;margin-bottom:5px}
+.fc-temp-max{font-size:18px;font-weight:700;color:var(--t0);letter-spacing:-.3px}
+.fc-temp-min{font-size:12px;color:var(--t2)}
+.fc-line{height:2px;border-radius:1px;margin:6px auto;background:linear-gradient(90deg,var(--ice),var(--mint));opacity:.5}
+.fc-hum{font-size:10px;color:var(--ice);margin-top:4px}
+.fc-pop{font-size:10px;color:var(--t1);margin-top:2px}
+
+/* Charts 2-col */
+.charts-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+
+/* Toast */
+.toasts{position:fixed;bottom:22px;right:22px;z-index:9999;display:flex;flex-direction:column;gap:8px}
+.toast{background:var(--card);border:1px solid var(--b1);border-radius:10px;padding:10px 15px;font-size:13px;display:flex;align-items:center;gap:8px;box-shadow:0 8px 28px rgba(0,0,0,.3);animation:toastIn .25s ease}
+@keyframes toastIn{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+
+/* Responsive */
+@media(max-width:640px){.metrics{grid-template-columns:1fr 1fr}.charts-2{grid-template-columns:1fr}.now-temp{font-size:60px}.now-emoji{font-size:52px}}
+@media(max-width:400px){.now-top{flex-direction:column-reverse}}
+</style>
+</head>
+<body>
+<canvas id="canvas-stars"></canvas>
+
+<div class="wrap">
+  <!-- Header -->
+  <header class="header">
+    <a class="logo" href="#">
+      <div class="logo-gem">🌤</div>
+      <div class="logo-name">Sky<em>Watch</em></div>
+    </a>
+    <div class="header-right">
+      <div class="db-status">
+        <div class="dot loading" id="db-dot"></div>
+        <span id="db-label">Đang tải...</span>
+      </div>
+      <div class="clock" id="clock"></div>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <div class="hero">
+    <div class="hero-label">Dự báo thời tiết</div>
+    <h1 class="hero-title">Thời tiết của <span>thành phố</span> bạn</h1>
+    <p class="hero-sub">Nhập tên thành phố — gợi ý tự động từ dữ liệu địa phương</p>
+    <div class="city-counter" id="city-counter" style="display:none">
+      📍 <strong id="city-count">0</strong> thành phố sẵn sàng
+    </div>
+
+    <!-- Search -->
+    <div class="search-wrap">
+      <div class="search-box">
+        <div class="search-icon"><i class="bi bi-search"></i></div>
+        <input class="search-input" id="search-input" type="text"
+               autocomplete="off" spellcheck="false"
+               placeholder="Tìm thành phố... VD: Hanoi, Tokyo, Paris" disabled>
+        <button class="search-clear" id="search-clear" onclick="clearSearch()">
+          <i class="bi bi-x"></i>
+        </button>
+      </div>
+      <!-- Dropdown -->
+      <div class="dropdown" id="dropdown"></div>
+    </div>
+
+    <!-- Recent -->
+    <div class="recent-wrap" id="recent-wrap" style="display:none">
+      <div class="recent-title">🕐 Đã xem gần đây</div>
+      <div class="recent-chips" id="recent-chips"></div>
+    </div>
+  </div>
+
+  <!-- Content -->
+  <div id="content">
+    <div class="state-welcome" id="state-init">
+      <div class="big-icon">🌍</div>
+      <p>Đang tải danh sách thành phố...</p>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+// ══════════════════════════════════════════════════════
+//  CONFIG
+// ══════════════════════════════════════════════════════
+
+
+// URL file JSON thành phố — đặt tại: weather_app/static/weather_app/city.list.json
+const CITY_JSON_URL = '/static/weather_app/city.list.json';
+
+// ══════════════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════════════
+let cityDB = [];          // toàn bộ ~200k thành phố
+let searchTimer = null;
+let dropFocusIdx = -1;
+let currentSuggestions = [];
+let chartInstances = {};
+let recent = JSON.parse(localStorage.getItem('sw_recent') || '[]');
+
+// ══════════════════════════════════════════════════════
+//  STARS
+// ══════════════════════════════════════════════════════
+(function(){
+  const c = document.getElementById('canvas-stars'), ctx = c.getContext('2d');
+  c.width = window.innerWidth; c.height = window.innerHeight;
+  const stars = Array.from({length:130}, () => ({
+    x:Math.random()*c.width, y:Math.random()*c.height,
+    r:Math.random()*1.2+.3, a:Math.random(),
+    da:(Math.random()*.006+.002)*(Math.random()<.5?1:-1)
+  }));
+  function draw(){
+    ctx.clearRect(0,0,c.width,c.height);
+    stars.forEach(s=>{
+      s.a = Math.max(.05, Math.min(.65, s.a+s.da));
+      if(s.a<=.05||s.a>=.65) s.da*=-1;
+      ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+      ctx.fillStyle=`rgba(255,255,255,${s.a.toFixed(2)})`; ctx.fill();
+    });
+    requestAnimationFrame(draw);
+  }
+  draw();
+  window.addEventListener('resize',()=>{c.width=window.innerWidth;c.height=window.innerHeight});
+})();
+
+// ══════════════════════════════════════════════════════
+//  CLOCK
+// ══════════════════════════════════════════════════════
+setInterval(()=>{ document.getElementById('clock').textContent = new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit',second:'2-digit'}) }, 1000);
+
+// ══════════════════════════════════════════════════════
+//  TOAST
+// ══════════════════════════════════════════════════════
+function toast(msg, type='info'){
+  const col={success:'var(--mint)',error:'var(--coral)',info:'var(--ice)'};
+  const ico={success:'check-circle-fill',error:'x-circle-fill',info:'info-circle-fill'};
+  const t = document.createElement('div'); t.className='toast';
+  t.style.borderColor=col[type];
+  t.innerHTML=`<i class="bi bi-${ico[type]}" style="color:${col[type]}"></i>${msg}`;
+  document.getElementById('toasts').appendChild(t);
+  setTimeout(()=>t.remove(), 3800);
+}
+
+// ══════════════════════════════════════════════════════
+//  LOAD CITY DATABASE (city.list.json)
+// ══════════════════════════════════════════════════════
+async function loadCityDB(){
+  const dot   = document.getElementById('db-dot');
+  const label = document.getElementById('db-label');
+  try {
+    dot.className = 'dot loading';
+    label.textContent = 'Đang tải...';
+
+    const res = await fetch(CITY_JSON_URL);
+    if(!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    const raw = await res.json();
+
+    // Chuẩn hoá về format thống nhất
+    // raw item: { id, name, state, country, coord: { lon, lat } }
+    cityDB = raw.map(c => ({
+      id:      c.id,
+      name:    c.name,
+      state:   c.state || '',
+      country: c.country,
+      lat:     c.coord.lat,
+      lon:     c.coord.lon,
+      // key tìm kiếm: lowercase, bỏ dấu
+      _key:    normalize(c.name)
+    }));
+
+    // Sắp xếp theo tên để tìm nhanh hơn
+    cityDB.sort((a,b) => a._key.localeCompare(b._key));
+
+    // Cập nhật UI
+    dot.className = 'dot';
+    label.textContent = 'Sẵn sàng';
+    document.getElementById('city-count').textContent = cityDB.length.toLocaleString('vi-VN');
+    document.getElementById('city-counter').style.display = 'inline-flex';
+
+    // Bật search input
+    const inp = document.getElementById('search-input');
+    inp.disabled = false;
+    inp.placeholder = `Tìm trong ${cityDB.length.toLocaleString('vi-VN')} thành phố...`;
+
+    // Update welcome state
+    document.getElementById('content').innerHTML = `
+      <div class="state-welcome">
+        <div class="big-icon">🔍</div>
+        <p>Nhập tên thành phố để xem thời tiết</p>
+      </div>`;
+
+  } catch(e) {
+    dot.className = 'dot error';
+    label.textContent = 'Lỗi tải DB';
+    console.error('City DB load error:', e);
+    toast('Không tải được city.list.json — kiểm tra đường dẫn file', 'error');
+
+    // Vẫn cho phép nhập (fallback về Geocoding API)
+    document.getElementById('search-input').disabled = false;
+    document.getElementById('search-input').placeholder = 'Nhập tên thành phố (chế độ API)...';
+  }
+}
+
+// ══════════════════════════════════════════════════════
+//  SEARCH TRONG JSON CỤC BỘ
+// ══════════════════════════════════════════════════════
+
+// Loại bỏ dấu tiếng Việt + lowercase để so sánh
+function normalize(str){
+  return str.toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g,'d');
+}
+
+function searchCities(q, limit=8){
+  if(!q || q.length < 2) return [];
+  const nq = normalize(q);
+
+  // 1. Prefix match — ưu tiên cao nhất
+  const prefix = cityDB.filter(c => c._key.startsWith(nq));
+
+  // 2. Contains match — nếu prefix chưa đủ
+  let results = prefix;
+  if(results.length < limit){
+    const contains = cityDB.filter(c => !c._key.startsWith(nq) && c._key.includes(nq));
+    results = [...prefix, ...contains];
+  }
+
+  return results.slice(0, limit);
+}
+
+// Highlight phần khớp trong tên
+function highlight(name, q){
+  const idx = name.toLowerCase().indexOf(q.toLowerCase());
+  if(idx < 0) return name;
+  return name.slice(0,idx) + '<mark>' + name.slice(idx, idx+q.length) + '</mark>' + name.slice(idx+q.length);
+}
+
+// ══════════════════════════════════════════════════════
+//  SEARCH INPUT EVENTS
+// ══════════════════════════════════════════════════════
+const inp  = document.getElementById('search-input');
+const drop = document.getElementById('dropdown');
+const clrBtn = document.getElementById('search-clear');
+
+inp.addEventListener('input', () => {
+  const q = inp.value.trim();
+  clrBtn.classList.toggle('show', q.length > 0);
+  clearTimeout(searchTimer);
+  if(q.length < 2){ closeDrop(); return; }
+
+  // Hiện loader ngay
+  drop.innerHTML = `<div class="drop-msg"><div class="drop-spin"></div>Đang tìm "${q}"...</div>`;
+  openDrop();
+
+  // Tìm sau 200ms (debounce)
+  searchTimer = setTimeout(() => {
+    if(cityDB.length > 0){
+      // Tìm trong JSON local
+      const results = searchCities(q);
+      renderSuggestions(results, q);
+    } else {
+      // Fallback: Geocoding API
+      fetchGeoAPI(q);
+    }
+  }, 200);
+});
+
+inp.addEventListener('keydown', e => {
+  if(!drop.classList.contains('open')) return;
+  if(e.key === 'ArrowDown'){ e.preventDefault(); moveFocus(1); }
+  else if(e.key === 'ArrowUp'){ e.preventDefault(); moveFocus(-1); }
+  else if(e.key === 'Enter'){ e.preventDefault(); selectFocused(); }
+  else if(e.key === 'Escape'){ closeDrop(); inp.blur(); }
+});
+
+document.addEventListener('click', e => {
+  if(!e.target.closest('.search-wrap')) closeDrop();
+});
+
+function openDrop(){ drop.classList.add('open') }
+function closeDrop(){ drop.classList.remove('open'); dropFocusIdx = -1; }
+
+function renderSuggestions(items, q){
+  currentSuggestions = items;
+  dropFocusIdx = -1;
+
+  if(!items || items.length === 0){
+    drop.innerHTML = `
+      <div class="drop-notfound">
+        <div class="nf-icon">🔍</div>
+        <div class="nf-title">Không tìm thấy "<strong>${q}</strong>"</div>
+        <div class="nf-sub">Thử nhập tên khác hoặc kiểm tra lại chính tả</div>
+      </div>`;
+    openDrop(); return;
+  }
+
+  drop.innerHTML = items.map((city, i) => {
+    const statePart = city.state ? `, ${city.state}` : '';
+    return `
+    <div class="drop-item" data-idx="${i}" onclick="selectCity(${i})">
+      <div class="drop-pin"><i class="bi bi-geo-alt"></i></div>
+      <div class="drop-main">
+        <div class="drop-name">${highlight(city.name, q)}${statePart}</div>
+        <div class="drop-meta">${city.lat.toFixed(4)}°N · ${city.lon.toFixed(4)}°E · ID: ${city.id}</div>
+      </div>
+      <div class="drop-country">${city.country}</div>
+    </div>`;
+  }).join('');
+  openDrop();
+}
+
+function moveFocus(dir){
+  const items = drop.querySelectorAll('.drop-item');
+  if(!items.length) return;
+  items[dropFocusIdx]?.classList.remove('focused');
+  dropFocusIdx = (dropFocusIdx + dir + items.length) % items.length;
+  items[dropFocusIdx]?.classList.add('focused');
+  items[dropFocusIdx]?.scrollIntoView({block:'nearest'});
+}
+
+function selectFocused(){
+  if(dropFocusIdx >= 0 && currentSuggestions[dropFocusIdx]) selectCity(dropFocusIdx);
+  else if(currentSuggestions.length > 0) selectCity(0);
+}
+
+async function selectCity(idx){
+  const city = currentSuggestions[idx]; if(!city) return;
+  const label = city.name + (city.state ? `, ${city.state}` : '') + `, ${city.country}`;
+  inp.value = label;
+  clrBtn.classList.add('show');
+  closeDrop();
+  await loadWeather(city);
+}
+
+function clearSearch(){
+  inp.value = ''; clrBtn.classList.remove('show');
+  closeDrop(); currentSuggestions = [];
+  inp.focus();
+  document.getElementById('content').innerHTML = `<div class="state-welcome"><div class="big-icon">🔍</div><p>Nhập tên thành phố để xem thời tiết</p></div>`;
+}
+
+// ══════════════════════════════════════════════════════
+//  FALLBACK: GEOCODING API (khi không có city.list.json)
+// ══════════════════════════════════════════════════════
+async function fetchGeoAPI(q){
+  try{
+    const res = await fetch(`/api/geo/?q=${encodeURIComponent(q)}`);
+const data = await res.json();
+const items = (data.results || []).map(d => ({
+  id: null, name: d.name, state: d.state || '',
+  country: d.country, lat: d.lat, lon: d.lon, _key: normalize(d.name)
+}));
+renderSuggestions(items, q);
+  }catch(e){
+    drop.innerHTML=`<div class="drop-msg" style="color:var(--coral)"><i class="bi bi-exclamation-circle"></i> Lỗi API: ${e.message}</div>`;
+  }
+}
+
+// ══════════════════════════════════════════════════════
+//  LOAD WEATHER TỪ OPENWEATHER API
+// ══════════════════════════════════════════════════════
+async function loadWeather(city){
+  showState('loading');
+  try{
+    const params = new URLSearchParams({
+      lat:     city.lat,
+      lon:     city.lon,
+      name:    city.name,
+      country: city.country,
+      ...(city.id ? {id: city.id} : {})
+    });
+    const res = await fetch(`/api/weather/?${params}`);
+    if(!res.ok){
+      const err = await res.json().catch(()=>({}));
+      throw new Error(err.error || `Server lỗi ${res.status}`);
+    }
+    const data = await res.json();
+    saveRecent(city, data.weather);
+    renderWeather(city, data.weather, data.forecast);
+  } catch(e){
+    showState('error', e.message);
+    toast('Không tải được thời tiết: ' + e.message, 'error');
+  }
+}
+
+// ══════════════════════════════════════════════════════
+//  RENDER WEATHER
+// ══════════════════════════════════════════════════════
+function renderWeather(city, w, f){
+  const main = w.weather[0].main;
+  const desc = w.weather[0].description;
+  const rain = w.rain?.['1h'] ?? 0;
+  const snow = w.snow?.['1h'] ?? 0;
+  const vis  = w.visibility ? (w.visibility/1000).toFixed(1) : '—';
+  const fcDays = buildForecastDays(f);
+
+  document.getElementById('content').innerHTML = `<div class="result">
+  <!-- NOW -->
+  <div class="now-card">
+    <div class="now-top">
+      <div>
+        <div class="now-city">${w.name || city.name}</div>
+        <div class="now-country">${city.country}${city.state?' · '+city.state:''} · ${city.lat.toFixed(3)}°N, ${city.lon.toFixed(3)}°E${city.id?' · #'+city.id:''}</div>
+        <div class="now-updated">Cập nhật: ${new Date(w.dt*1000).toLocaleString('vi-VN',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}</div>
+      </div>
+      <div class="now-emoji">${weatherEmoji(main)}</div>
+    </div>
+    <div class="now-temp-row">
+      <div class="now-temp">${Math.round(w.main.temp)}</div>
+      <div class="now-unit">°C</div>
+      <div style="margin-bottom:8px">
+        <span class="badge ${weatherBadge(main)}" style="display:block;margin-bottom:6px">${main}</span>
+        <div class="now-range">
+          <span style="color:var(--coral)">↑${Math.round(w.main.temp_max)}°</span>
+          <span style="color:var(--ice)">↓${Math.round(w.main.temp_min)}°</span>
+        </div>
+      </div>
+    </div>
+    <div class="now-desc">${desc}</div>
+    <div class="now-feel">Cảm giác như ${Math.round(w.main.feels_like)}°C</div>
+    <div class="metrics">
+      <div class="metric"><div class="metric-icon">💧</div><div class="metric-val">${w.main.humidity}<span class="metric-unit">%</span></div><div class="metric-lbl">Độ ẩm</div><div class="metric-bar"><div class="metric-fill" style="width:${w.main.humidity}%"></div></div></div>
+      <div class="metric"><div class="metric-icon">💨</div><div class="metric-val">${w.wind.speed.toFixed(1)}<span class="metric-unit"> m/s</span></div><div class="metric-lbl">Gió · ${windDir(w.wind.deg)}</div>${w.wind.gust?`<div style="font-size:10px;color:var(--t2);margin-top:3px">Giật: ${w.wind.gust.toFixed(1)} m/s</div>`:''}</div>
+      <div class="metric"><div class="metric-icon">🌡️</div><div class="metric-val">${w.main.pressure}<span class="metric-unit"> hPa</span></div><div class="metric-lbl">Áp suất</div></div>
+      <div class="metric"><div class="metric-icon">☁️</div><div class="metric-val">${w.clouds.all}<span class="metric-unit">%</span></div><div class="metric-lbl">Mây phủ</div><div class="metric-bar"><div class="metric-fill" style="width:${w.clouds.all}%;background:linear-gradient(90deg,var(--t2),var(--t1))"></div></div></div>
+      <div class="metric"><div class="metric-icon">👁️</div><div class="metric-val">${vis}<span class="metric-unit"> km</span></div><div class="metric-lbl">Tầm nhìn</div></div>
+      ${rain>0?`<div class="metric"><div class="metric-icon">🌧️</div><div class="metric-val">${rain.toFixed(1)}<span class="metric-unit"> mm</span></div><div class="metric-lbl">Mưa 1h</div></div>`:''}
+      ${snow>0?`<div class="metric"><div class="metric-icon">❄️</div><div class="metric-val">${snow.toFixed(1)}<span class="metric-unit"> mm</span></div><div class="metric-lbl">Tuyết 1h</div></div>`:''}
+      ${w.main.sea_level?`<div class="metric"><div class="metric-icon">🌊</div><div class="metric-val">${w.main.sea_level}<span class="metric-unit"> hPa</span></div><div class="metric-lbl">Mực biển</div></div>`:''}
+    </div>
+    <div class="sun-row">
+      <div class="sun-item"><span style="font-size:20px">🌅</span><div><div class="sun-time" style="color:var(--amber)">${fmtTime(w.sys.sunrise)}</div><div class="sun-lbl">Bình minh</div></div></div>
+      <div class="sun-item"><span style="font-size:20px">🌇</span><div><div class="sun-time" style="color:var(--coral)">${fmtTime(w.sys.sunset)}</div><div class="sun-lbl">Hoàng hôn</div></div></div>
+    </div>
+  </div>
+
+  <!-- FORECAST STRIP -->
+  <div class="chart-card">
+    <div class="section-title">📅 Dự báo 5 ngày</div>
+    <div class="fc-scroll">
+      ${fcDays.map((d,i)=>`
+        <div class="fc-card ${i===0?'today':''}">
+          <div class="fc-date">${i===0?'Hôm nay':d.label}</div>
+          <div class="fc-emoji">${weatherEmoji(d.icon)}</div>
+          <div class="fc-temp-max">${Math.round(d.tempMax)}°</div>
+          <div class="fc-temp-min">${Math.round(d.tempMin)}°</div>
+          <div class="fc-line" style="width:${d.humidity}%;min-width:14px"></div>
+          <div class="fc-hum">💧${d.humidity}%</div>
+          ${d.pop>5?`<div class="fc-pop">🌧️${d.pop}%</div>`:''}
+        </div>`).join('')}
+    </div>
+  </div>
+
+  <!-- CHARTS -->
+  <div class="charts-2">
+    <div class="chart-card" style="margin-bottom:0"><div class="section-title">🌡️ Nhiệt độ dự báo</div><canvas id="cTemp" height="170"></canvas></div>
+    <div class="chart-card" style="margin-bottom:0"><div class="section-title">🌧️ Mưa & Độ ẩm</div><canvas id="cRain" height="170"></canvas></div>
+  </div>
+  <div style="height:12px"></div>
+  <div class="chart-card"><div class="section-title">💨 Tốc độ gió</div><canvas id="cWind" height="80"></canvas></div>
+  </div>`;
+
+  setTimeout(()=> buildCharts(f), 60);
+}
+
+// ══════════════════════════════════════════════════════
+//  FORECAST + CHARTS
+// ══════════════════════════════════════════════════════
+function buildForecastDays(f){
+  if(!f?.list) return [];
+  const days = {};
+  f.list.forEach(item => {
+    const key = new Date(item.dt*1000).toLocaleDateString('vi-VN',{weekday:'short',day:'2-digit',month:'2-digit'});
+    if(!days[key]) days[key]={label:key,temps:[],hums:[],pops:[],icons:[],min:999,max:-999};
+    days[key].temps.push(item.main.temp);
+    days[key].hums.push(item.main.humidity);
+    days[key].pops.push((item.pop||0)*100);
+    days[key].icons.push(item.weather[0].main);
+    days[key].min = Math.min(days[key].min, item.main.temp_min);
+    days[key].max = Math.max(days[key].max, item.main.temp_max);
+  });
+  return Object.values(days).slice(0,6).map(d=>({
+    label:d.label, tempMin:d.min, tempMax:d.max,
+    humidity: Math.round(d.hums.reduce((a,b)=>a+b,0)/d.hums.length),
+    pop: Math.round(Math.max(...d.pops)),
+    icon: mode(d.icons)
+  }));
+}
+function mode(arr){ return arr.sort((a,b)=>arr.filter(v=>v===a).length-arr.filter(v=>v===b).length).pop() }
+
+function buildCharts(f){
+  if(!f?.list) return;
+  const items = f.list.slice(0,14);
+  const labels = items.map(i=>new Date(i.dt*1000).toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}));
+  const mkChart = (id, cfg) => {
+    if(chartInstances[id]) chartInstances[id].destroy();
+    const ctx = document.getElementById(id)?.getContext('2d');
+    if(ctx) chartInstances[id] = new Chart(ctx, cfg);
+  };
+  const gridColor = 'rgba(96,200,230,.05)';
+  const baseScales = { x:{grid:{color:gridColor},ticks:{maxTicksLimit:7,maxRotation:30,font:{size:10}}}, y:{grid:{color:gridColor},ticks:{font:{size:10}}} };
+
+  mkChart('cTemp',{type:'line',data:{labels,datasets:[{label:'°C',data:items.map(i=>+i.main.temp.toFixed(1)),borderColor:'#60c8e6',backgroundColor:'rgba(96,200,230,.08)',borderWidth:2.5,tension:.4,fill:true,pointRadius:3,pointBackgroundColor:'#60c8e6'}]},options:{responsive:true,plugins:{legend:{display:false}},scales:{...baseScales,y:{...baseScales.y,ticks:{...baseScales.y.ticks,callback:v=>v+'°'}}}}});
+
+  mkChart('cRain',{type:'bar',data:{labels,datasets:[
+    {label:'Mưa %',data:items.map(i=>Math.round((i.pop||0)*100)),backgroundColor:'rgba(96,200,230,.28)',borderColor:'#60c8e6',borderWidth:1,borderRadius:3,yAxisID:'y'},
+    {label:'Độ ẩm %',type:'line',data:items.map(i=>i.main.humidity),borderColor:'#2de0a5',backgroundColor:'transparent',borderWidth:1.8,tension:.4,pointRadius:2,yAxisID:'y'}
+  ]},options:{responsive:true,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{boxWidth:10,font:{size:10}}}},scales:{x:{grid:{color:gridColor},ticks:{maxTicksLimit:7,maxRotation:30,font:{size:10}}},y:{grid:{color:gridColor},ticks:{font:{size:10},callback:v=>v+'%'}}}}});
+
+  mkChart('cWind',{type:'line',data:{labels,datasets:[{label:'m/s',data:items.map(i=>+i.wind.speed.toFixed(1)),borderColor:'#b89fff',backgroundColor:'rgba(184,159,255,.07)',borderWidth:2,tension:.4,fill:true,pointRadius:2.5,pointBackgroundColor:'#b89fff'}]},options:{responsive:true,plugins:{legend:{display:false}},scales:{...baseScales,y:{...baseScales.y,ticks:{...baseScales.y.ticks,callback:v=>v+' m/s'}}}}});
+}
+
+// ══════════════════════════════════════════════════════
+//  RECENT CITIES
+// ══════════════════════════════════════════════════════
+function saveRecent(city, weather){
+  const entry = {name:city.name, country:city.country, state:city.state||'', lat:city.lat, lon:city.lon, id:city.id, temp:Math.round(weather.main.temp), icon:weather.weather[0].main};
+  recent = [entry, ...recent.filter(r=>!(r.name===entry.name&&r.country===entry.country))].slice(0,5);
+  localStorage.setItem('sw_recent', JSON.stringify(recent));
+  renderRecent();
+}
+function renderRecent(){
+  const wrap = document.getElementById('recent-wrap');
+  const chips = document.getElementById('recent-chips');
+  if(!recent.length){ wrap.style.display='none'; return; }
+  wrap.style.display='block';
+  chips.innerHTML = recent.map((r,i)=>`
+    <div class="chip" onclick="loadFromRecent(${i})">
+      ${weatherEmoji(r.icon)} ${r.name} <span style="font-size:12px;font-weight:700;color:var(--ice)">${r.temp}°</span>
+      <span style="font-size:10px;color:var(--t2);font-family:'JetBrains Mono',monospace">${r.country}</span>
+      <button class="chip-del" onclick="event.stopPropagation();removeRecent(${i})"><i class="bi bi-x"></i></button>
+    </div>`).join('');
+}
+function loadFromRecent(i){
+  const r = recent[i]; if(!r) return;
+  inp.value = r.name + (r.state?', '+r.state:'') + ', ' + r.country;
+  clrBtn.classList.add('show');
+  currentSuggestions = [r];
+  selectCity(0);
+}
+function removeRecent(i){
+  recent.splice(i,1);
+  localStorage.setItem('sw_recent',JSON.stringify(recent));
+  renderRecent();
+}
+
+// ══════════════════════════════════════════════════════
+//  HELPERS
+// ══════════════════════════════════════════════════════
+function showState(s, msg=''){
+  const map = {
+    loading: `<div class="state-loading"><div class="big-spin"></div><p>Đang lấy dữ liệu thời tiết...</p></div>`,
+    error:   `<div class="state-error"><div class="err-icon">⚡</div><div class="err-title">Không tải được dữ liệu</div><div class="err-sub">${msg||'Vui lòng thử lại'}</div></div>`
+  };
+  document.getElementById('content').innerHTML = map[s]||'';
+}
+function fmtTime(unix){ return new Date(unix*1000).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}) }
+function windDir(deg){ return ['↑N','↗NE','→E','↘SE','↓S','↙SW','←W','↖NW'][Math.round(deg/45)%8] }
+function weatherEmoji(m){ return {Clear:'☀️',Clouds:'☁️',Rain:'🌧️',Drizzle:'🌦️',Thunderstorm:'⛈️',Snow:'❄️',Mist:'🌫️',Haze:'🌫️',Fog:'🌫️',Smoke:'🌫️',Dust:'🌪️',Tornado:'🌪️'}[m]||'🌡️' }
+function weatherBadge(m){ return {Clear:'b-clear',Rain:'b-rain',Drizzle:'b-rain',Clouds:'b-cloud',Thunderstorm:'b-storm',Snow:'b-snow',Mist:'b-mist',Haze:'b-mist',Fog:'b-mist'}[m]||'b-cloud' }
+
+
+// ══════════════════════════════════════════════════════
+//  CHART DEFAULTS
+// ══════════════════════════════════════════════════════
+Chart.defaults.color='rgba(144,188,212,.6)';
+Chart.defaults.borderColor='rgba(96,200,230,.06)';
+Chart.defaults.font.family="'JetBrains Mono',monospace";
+
+// ══════════════════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════════════════
+renderRecent();
+loadCityDB();
+</script>
+</body>
+</html>
